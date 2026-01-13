@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Random 300-Word Speaker</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --card:#111827;
+      --accent:#7c3aed;
+      --muted:#9ca3af;
+      --text:#e6eef8;
+    }
+    body{
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(135deg, #071029 0%, #0f1724 100%);
+      color:var(--text);
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+    .card{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border:1px solid rgba(255,255,255,0.03);
+      padding:28px;
+      border-radius:12px;
+      width:100%;
+      max-width:720px;
+      box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+    }
+    h1{ margin:0 0 8px 0; font-size:20px; }
+    p.lead{ margin:0 0 18px 0; color:var(--muted); }
+    .display{
+      background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border:1px dashed rgba(255,255,255,0.03);
+      padding:18px;
+      border-radius:10px;
+      text-align:center;
+      font-size:28px;
+      letter-spacing:0.6px;
+      margin-bottom:18px;
+      min-height:60px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+    }
+    button{
+      background:var(--accent);
+      color:white;
+      border:0;
+      padding:12px 18px;
+      border-radius:10px;
+      font-weight:600;
+      cursor:pointer;
+      box-shadow: 0 6px 18px rgba(124,58,237,0.18);
+    }
+    button:active{ transform:translateY(1px) }
+    .controls{ display:flex; gap:12px; align-items:center; }
+    .muted{ color:var(--muted); font-size:13px; }
+    .small{ font-size:13px; color:var(--muted); margin-left:6px; }
+    footer{ margin-top:14px; color:var(--muted); font-size:13px; text-align:right;}
+  </style>
+</head>
+<body>
+  <main class="card" role="main">
+    <h1>Random Word Speaker (300 responses)</h1>
+    <p class="lead">Click the button and it will pick one of 300 different responses and speak it aloud.</p>
+
+    <div id="wordDisplay" class="display" aria-live="polite">— click to speak —</div>
+
+    <div class="controls">
+      <button id="speakBtn" aria-label="Say a random word">Say Random Word</button>
+      <div class="small" id="counter">300 possible words</div>
+    </div>
+
+    <footer>
+      Uses the Web Speech API (speechSynthesis). If nothing is spoken, your browser may not support speech synthesis or audio may be blocked.
+    </footer>
+  </main>
+
+  <script>
+    // Build a pool of >=300 unique "words" by combining adjectives + nouns, shuffle, and slice to 300.
+    const adjectives = [
+      "quick","bright","mellow","silent","rusty","bold","lazy","witty","zesty","crisp",
+      "fuzzy","smoky","golden","neon","cosmic","happy","clever","shady","vivid","brisk"
+    ];
+    const nouns = [
+      "fox","apple","comet","galaxy","river","mountain","pebble","breeze","thunder","whisper",
+      "lantern","cactus","blossom","ember","sprite","mirror","canyon","harbor","willow","rocket"
+    ];
+
+    // create combinations like "brightComet" to be single tokens
+    const combos = [];
+    for (const a of adjectives) {
+      for (const n of nouns) {
+        // camelCase-like single token
+        combos.push(a + n.charAt(0).toUpperCase() + n.slice(1));
+      }
+    }
+
+    // Fisher-Yates shuffle
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+
+    // ensure we have at least 300 (20*20 = 400 combos) then slice
+    const words = shuffle(combos.slice()).slice(0, 300);
+    console.log("Words pool size:", words.length);
+
+    const wordDisplay = document.getElementById('wordDisplay');
+    const speakBtn = document.getElementById('speakBtn');
+    const counter = document.getElementById('counter');
+    counter.textContent = `${words.length} possible words`;
+
+    function pickRandomWord() {
+      const idx = Math.floor(Math.random() * words.length);
+      return words[idx];
+    }
+
+    function speakText(text) {
+      if (!('speechSynthesis' in window)) {
+        // fallback: show visually only
+        return Promise.resolve(false);
+      }
+      // cancel any existing utterance
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      // prefer a neutral voice and slightly slower rate for clarity
+      u.lang = 'en-US';
+      u.rate = 0.95;
+      // adjust pitch and volume if desired:
+      u.pitch = 1.0;
+      u.volume = 1.0;
+      return new Promise((resolve) => {
+        u.onend = () => resolve(true);
+        u.onerror = () => resolve(false);
+        window.speechSynthesis.speak(u);
+      });
+    }
+
+    async function onClickSpeak() {
+      const w = pickRandomWord();
+      wordDisplay.textContent = w;
+      // visually highlight briefly
+      wordDisplay.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.03)' }, { transform: 'scale(1)' }], { duration: 360, easing: 'ease-out' });
+
+      // Try to speak. If speech isn't supported, no error is shown; text is still visible.
+      try {
+        const didSpeak = await speakText(w);
+        if (!didSpeak) {
+          // Optionally: fallback to an alert or small notification (we'll keep minimal)
+          console.log("Speech not available or failed; showing text only.");
+        }
+      } catch (e) {
+        console.error("Speech error:", e);
+      }
+    }
+
+    speakBtn.addEventListener('click', onClickSpeak);
+
+    // allow hitting space/enter while focused on document to trigger the button
+    document.addEventListener('keydown', (e) => {
+      if ((e.key === ' ' || e.key === 'Enter') && (document.activeElement === document.body || document.activeElement === null)) {
+        e.preventDefault();
+        speakBtn.focus();
+        onClickSpeak();
+      }
+    });
+  </script>
+</body>
+</html>
